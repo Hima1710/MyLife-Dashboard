@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MyLife • Future Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root{--bg:#090d14;--glass:#0f172a80;--glass-border:#ffffff1a;--neon:#22d3ee;--muted:#9ca3af}
+    html,body{height:100%}
+    body{background:radial-gradient(1200px 800px at 80% -10%,#0b1220 0%,#090d14 55%,#05070a 100%),#05070a;color:#e5e7eb;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial}
+    .glass{background:var(--glass);backdrop-filter: blur(12px);border:1px solid var(--glass-border);border-radius:18px}
+    .btn{transition:.2s} .btn:hover{transform:translateY(-1px)}
+    .glow{box-shadow:0 0 0 1px #22d3ee40, 0 10px 30px #22d3ee22}
+    .ring-neon{box-shadow:0 0 0 2px #22d3ee33 inset}
+    .active-tab{background:#0ea5e9;color:#001b2a}
+    .badge{font-size:.72rem;padding:.15rem .5rem;border-radius:999px}
+    .skeleton{background:linear-gradient(90deg,#1f293780, #273244bb, #1f293780);background-size:200% 100%;animation:sheen 1.2s linear infinite}
+    @keyframes sheen{to{background-position:-200% 0}}
+    .modal{position:fixed;inset:0;background:#0008;display:none;align-items:center;justify-content:center;z-index:50}
+    .modal.open{display:flex}
+    /* Matrix bg */
+    canvas#matrix{position:fixed;inset:0;z-index:-1}
+    /* scrollbar */
+    ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#1f2937;border-radius:12px}
+  </style>
+</head>
+<body>
+
+  <!-- Matrix Background -->
+  <canvas id="matrix"></canvas>
+
+  <!-- Topbar -->
+  <header class="sticky top-0 z-40 border-b border-white/10 bg-black/30 backdrop-blur">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center gap-3">
+      <div class="flex items-center gap-3">
+        <div class="h-9 w-9 rounded-xl grid place-items-center ring-neon" style="background:#0b2b33">💻</div>
+        <h1 class="text-lg font-semibold tracking-wide">MyLife • <span class="text-cyan-300">Dashboard</span></h1>
+      </div>
+      <nav class="ms-auto flex flex-wrap gap-2">
+        <button class="tab btn glass px-3 py-2" data-tab="Tasks">المهام</button>
+        <button class="tab btn glass px-3 py-2" data-tab="Lectures">المحاضرات</button>
+        <button class="tab btn glass px-3 py-2" data-tab="Projects">المشاريع</button>
+        <button class="tab btn glass px-3 py-2" data-tab="Study">المذاكرة</button>
+        <button class="tab btn glass px-3 py-2" data-tab="Exams">الامتحانات</button>
+      </nav>
+      <div class="flex items-center gap-2 ms-3">
+        <input id="search" placeholder="بحث ( / )" class="hidden md:block glass px-3 py-2 rounded-lg text-sm outline-none" />
+        <button id="openAdd" class="btn px-3 py-2 rounded-lg bg-cyan-500 text-black font-semibold glow">➕ إضافة</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Info strip -->
+  <section class="max-w-7xl mx-auto px-4 mt-4">
+    <div class="glass p-3 flex flex-wrap gap-3 items-center">
+      <div class="text-sm text-[var(--muted)]">الشيت الحالي: <span id="sheetName" class="text-cyan-300 font-semibold">Tasks</span></div>
+      <div id="rowsCount" class="text-sm text-[var(--muted)]"></div>
+      <div id="filters" class="ms-auto flex flex-wrap items-center gap-2"></div>
+      <div class="flex items-center gap-2">
+        <select id="sortBy" class="glass px-2 py-1 rounded-lg text-sm">
+          <option value="">ترتيب</option>
+        </select>
+        <button id="refresh" class="btn glass px-3 py-1 rounded-lg text-sm">تحديث ↻</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Content -->
+  <main class="max-w-7xl mx-auto px-4 py-6">
+    <div id="grid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    <div id="loader" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 hidden">
+      <!-- Skeletons -->
+      <div class="glass p-4 rounded-xl h-36 skeleton"></div>
+      <div class="glass p-4 rounded-xl h-36 skeleton"></div>
+      <div class="glass p-4 rounded-xl h-36 skeleton"></div>
+      <div class="glass p-4 rounded-xl h-36 skeleton"></div>
+      <div class="glass p-4 rounded-xl h-36 skeleton"></div>
+      <div class="glass p-4 rounded-xl h-36 skeleton"></div>
+    </div>
+    <p id="empty" class="hidden text-center text-[var(--muted)]">لا توجد بيانات.</p>
+  </main>
+
+  <!-- Modal -->
+  <div id="modal" class="modal">
+    <div class="glass w-[min(720px,96vw)] p-5">
+      <div class="flex items-center justify-between mb-3">
+        <h3 id="modalTitle" class="text-xl font-bold">إضافة</h3>
+        <button id="closeModal" class="btn glass px-3 py-1 rounded-lg">✕</button>
+      </div>
+      <form id="form" class="grid grid-cols-1 md:grid-cols-2 gap-3"></form>
+      <div class="mt-4 flex items-center gap-3">
+        <button id="submitBtn" class="btn px-4 py-2 rounded-lg bg-cyan-500 text-black font-semibold glow">حفظ</button>
+        <button id="cancelBtn" class="btn px-4 py-2 rounded-lg glass">إلغاء</button>
+      </div>
+      <p id="formHint" class="mt-3 text-xs text-[var(--muted)]"></p>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-lg glass hidden"></div>
+
+  <script>
+    // ====== CONFIG ======
+    const API_URL = "https://script.google.com/macros/s/AKfycbzDEwMnT5DRJCDWIyQoEj8QFg10526NG2gO_hlPQ2MCoZwaSwFk5ThPJmeMXUIfdf0i/exec";
+    const SHEETS = {
+      Tasks:     ["id","title","description","due","priority","status"],
+      Lectures:  ["id","subject","date","time","location","notes"],
+      Projects:  ["id","projectName","client","deadline","status","notes"],
+      Study:     ["id","subject","hoursPlanned","hoursDone","notes"],
+      Exams:     ["id","subject","date","time","location","grade"]
+    };
+    const AR = {
+      id:"ID", title:"العنوان", description:"الوصف", due:"التاريخ", priority:"الأولوية", status:"الحالة",
+      subject:"المادة", date:"التاريخ", time:"الوقت", location:"المكان", notes:"ملاحظات",
+      projectName:"اسم المشروع", client:"العميل", deadline:"الموعد النهائي",
+      hoursPlanned:"ساعات مخطط", hoursDone:"ساعات منفذة", grade:"الدرجة"
+    };
+    const STATUS_OPTIONS = {
+      Tasks: ["لم يبدأ","قيد التنفيذ","مكتمل"],
+      Projects: ["جاري التنفيذ","مكتمل","مؤجل"]
+    };
+
+    // ====== STATE ======
+    let current = "Tasks";
+    let dataCache = [];      // بيانات معروضة حالياً
+    let fullData = [];       // نسخة كاملة للبحث والفلترة
+
+    // ====== ELEMENTS ======
+    const $ = id => document.getElementById(id);
+    const grid = $("grid"), loader = $("loader"), empty = $("empty");
+    const searchInput = $("search"), sortBy = $("sortBy"), filtersBox = $("filters");
+
+    const show = (el, on) => el.classList.toggle("hidden", !on);
+    const toast = (msg)=>{ const t=$("toast"); t.textContent=msg; show(t,true); setTimeout(()=>show(t,false),1800); };
+
+    // ====== NAV ======
+    document.querySelectorAll(".tab").forEach(btn=>{
+      btn.addEventListener("click", ()=>{
+        document.querySelectorAll(".tab").forEach(b=>b.classList.remove("active-tab"));
+        btn.classList.add("active-tab");
+        switchTab(btn.dataset.tab);
+      });
+    });
+    $("openAdd").addEventListener("click", ()=>openModal());
+    $("closeModal").addEventListener("click", closeModal);
+    $("cancelBtn").addEventListener("click", (e)=>{e.preventDefault(); closeModal();});
+    $("refresh").addEventListener("click", ()=>load());
+    // Hotkeys
+    window.addEventListener("keydown",(e)=>{
+      if(e.key==="/"){ e.preventDefault(); searchInput.focus(); }
+      if(e.key==="a" && !e.ctrlKey && !e.metaKey){ openModal(); }
+      if(e.key==="g" && (e.ctrlKey||e.metaKey)){ e.preventDefault(); switchTab("Tasks"); }
+    });
+
+    // ====== INIT ======
+    document.querySelector(`.tab[data-tab="${current}"]`).classList.add("active-tab");
+    populateSort();
+    renderFilters();
+    load();
+
+    // ====== LOAD ======
+    async function load(){
+      show(loader,true); show(grid,false); show(empty,false);
+      $("sheetName").textContent = current;
+      grid.innerHTML = "";
+      try{
+        const res = await fetch(`${API_URL}?type=${encodeURIComponent(current)}`);
+        fullData = await res.json();
+        dataCache = [...fullData];
+        $("rowsCount").textContent = `عدد الصفوف: ${dataCache.length}`;
+        applySearchFilterSort();
+        if(dataCache.length===0) show(empty,true);
+      }catch(e){ toast("فشل تحميل البيانات"); }
+      finally{ show(loader,false); show(grid,true); }
+    }
+
+    // ====== RENDER CARDS ======
+    function renderCards(rows){
+      grid.innerHTML = rows.map(row => cardTemplate(row)).join("");
+      // bind status selects
+      if(current==="Tasks"||current==="Projects"){
+        document.querySelectorAll("[data-act='setStatus']").forEach(sel=>{
+          sel.addEventListener("change", (e)=>{
+            const id = e.target.dataset.id;
+            const prev = e.target.dataset.prev;
+            const val = e.target.value;
+            e.target.dataset.prev = val; // optimistic
+            optimisticStatusUpdate(id, val, prev, e.target);
+          });
+        });
+      }
+    }
+
+    function cardTemplate(row){
+      const cols = SHEETS[current];
+      const top = (current==="Tasks") ? `
+          <div class="flex items-center justify-between">
+            <span class="text-sm text-cyan-300 font-semibold">${escape(row.title||row.projectName||row.subject||"—")}</span>
+            ${statusBadge(row.status)}
+          </div>
+          <p class="text-sm text-[var(--muted)] line-clamp-2 mt-1">${escape(row.description||row.notes||"")}</p>
+      ` : (current==="Projects") ? `
+          <div class="flex items-center justify-between">
+            <span class="text-sm text-cyan-300 font-semibold">${escape(row.projectName)}</span>
+            ${statusBadge(row.status)}
+          </div>
+          <p class="text-sm text-[var(--muted)] mt-1">العميل: ${escape(row.client||"-")}</p>
+          <p class="text-xs text-[var(--muted)]">الحد النهائي: ${escape(row.deadline||"-")}</p>
+      ` : "";
+
+      const meta = cols.filter(k=>!["title","description","projectName","status","notes"].includes(k)).map(k=>{
+        return `<div class="flex items-center gap-2 text-xs">
+                  <span class="text-[var(--muted)]">${AR[k]||k}</span>
+                  <span class="px-2 py-0.5 rounded bg-white/5 border border-white/10">${escape(row[k]??"-")}</span>
+                </div>`;
+      }).join("");
+
+      const statusCtl = (current==="Tasks"||current==="Projects") ? `
+        <div class="mt-3">
+          <select data-act="setStatus" data-id="${escapeAttr(row.id)}" data-prev="${escapeAttr(row.status||"")}"
+                  class="glass w-full px-2 py-1 rounded-lg">
+            ${STATUS_OPTIONS[current].map(o=>`<option value="${o}" ${o===(row.status||"")?"selected":""}>${o}</option>`).join("")}
+          </select>
+        </div>` : "";
+
+      return `
+        <article class="glass p-4 rounded-xl glow">
+          ${top || `<h3 class="text-cyan-300 font-semibold">${escape(primaryTitle(row))}</h3>`}
+          <div class="mt-3 grid grid-cols-2 gap-2">${meta}</div>
+          ${statusCtl}
+          <div class="mt-3 text-[10px] text-[var(--muted)]">ID: ${escape(row.id)}</div>
+        </article>
+      `;
+    }
+
+    function primaryTitle(row){
+      return row.title || row.subject || row.projectName || "عنصر";
+    }
+
+    function statusBadge(s){
+      if(!s) return `<span class="badge bg-white/10 border border-white/10">—</span>`;
+      const color = /مكتمل|TBD/.test(s) ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+                 : /قيد التنفيذ|جاري/.test(s) ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
+                 : "bg-sky-500/15 border-sky-500/30 text-sky-300";
+      return `<span class="badge ${color} border">${escape(s)}</span>`;
+    }
+
+    // ====== SEARCH / FILTER / SORT ======
+    searchInput.addEventListener("input", applySearchFilterSort);
+    sortBy.addEventListener("change", applySearchFilterSort);
+
+    function populateSort(){
+      sortBy.innerHTML = `<option value="">ترتيب</option>`;
+      const cols = SHEETS[current];
+      ["id","date","deadline","due","priority","status","subject","title","projectName","hoursDone","grade","time"].forEach(c=>{
+        if(cols.includes(c)) sortBy.insertAdjacentHTML("beforeend", `<option value="${c}">${AR[c]||c}</option>`);
+      });
+    }
+
+    function renderFilters(){
+      filtersBox.innerHTML = "";
+      if(current==="Tasks"){
+        const sel = document.createElement("select");
+        sel.className = "glass px-2 py-1 rounded-lg text-sm";
+        ["الكل","لم يبدأ","قيد التنفيذ","مكتمل"].forEach(v=>{
+          sel.insertAdjacentHTML("beforeend", `<option value="${v}">${v}</option>`);
+        });
+        sel.addEventListener("change", ()=>applySearchFilterSort());
+        sel.id = "statusFilter";
+        filtersBox.append("فلتر الحالة:", sel);
+      }
+      populateSort();
+    }
+
+    function applySearchFilterSort(){
+      const q = (searchInput.value||"").toLowerCase().trim();
+      let rows = fullData.filter(r=>{
+        if(!q) return true;
+        const s = Object.values(r).join(" ").toLowerCase();
+        return s.includes(q);
+      });
+      // filter status
+      const sf = $("statusFilter");
+      if(sf && sf.value!=="الكل") rows = rows.filter(r=>(r.status||"")===sf.value);
+      // sort
+      const key = sortBy.value;
+      if(key){
+        rows.sort((a,b)=>{
+          const A = a[key]??"", B=b[key]??"";
+          if(key.match(/date|deadline|due/)) return String(A).localeCompare(String(B));
+          if(key.match(/hours|grade|id/)) return Number(A)-Number(B);
+          return String(A).localeCompare(String(B),"ar");
+        });
+      }
+      dataCache = rows;
+      renderCards(rows);
+      $("rowsCount").textContent = `عدد الصفوف: ${rows.length}`;
+      show(empty, rows.length===0);
+    }
+
+    // ====== MODAL ADD ======
+    function openModal(){
+      $("modalTitle").textContent = "إضافة صف جديد";
+      const cols = SHEETS[current];
+      const form = $("form"); form.innerHTML = "";
+      cols.forEach(col=>{
+        const label = AR[col]||col;
+        const type = inputType(col);
+        const field = type==="textarea"
+          ? `<textarea name="${col}" class="glass px-3 py-2 rounded-lg min-h-[90px]" placeholder="${label}"></textarea>`
+          : `<input name="${col}" type="${type}" class="glass px-3 py-2 rounded-lg" placeholder="${label}" ${col!=='notes' && col!=='description' ? 'required':''} ${col==='id'?'value="'+Date.now()+'"' : ''} ${col==='id'?'readonly':''} />`;
+        form.insertAdjacentHTML("beforeend", `
+          <label class="flex flex-col gap-1">
+            <span class="text-xs text-[var(--muted)]">${label}</span>
+            ${field}
+          </label>`);
+      });
+      $("formHint").textContent = `سيتم الحفظ في: ${current}`;
+      $("modal").classList.add("open");
+    }
+    function closeModal(){ $("modal").classList.remove("open"); }
+    function inputType(c){
+      if(c==="description"||c==="notes") return "textarea";
+      if(c==="date"||c==="deadline"||c==="due") return "date";
+      if(c==="time") return "time";
+      if(c==="hoursPlanned"||c==="hoursDone"||c==="id"||c==="grade") return "number";
+      return "text";
+    }
+    $("submitBtn").addEventListener("click", async (e)=>{
+      e.preventDefault();
+      const fd = new FormData($("form"));
+      const body = { type: current };
+      fd.forEach((v,k)=> body[k] = ["id","hoursPlanned","hoursDone","grade"].includes(k) ? (v?Number(v):v) : v);
+      if(!body.id) body.id = Date.now();
+      try{
+        const res = await fetch(API_URL, { method:"POST", headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+        const out = await res.json();
+        if(out.status==="ok"){ toast("تم الحفظ ✨"); closeModal(); load(); }
+        else toast("حدث خطأ في الحفظ");
+      }catch(_){ toast("تعذر الاتصال بالخادم"); }
+    });
+
+    // ====== OPTIMISTIC STATUS UPDATE ======
+    async function optimisticStatusUpdate(id, next, prev, selectEl){
+      // غيّر البادج فى البطاقة فورياً
+      const card = selectEl.closest("article");
+      const badge = card.querySelector(".badge");
+      if(badge) badge.outerHTML = statusBadge(next);
+
+      try{
+        const payload = { type: current, action:"updateStatus", id, status: next };
+        const res = await fetch(API_URL, { method:"POST", headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+        const out = await res.json();
+        if(!(out && out.status==="ok")) throw new Error("update failed");
+        toast("تم تحديث الحالة ✅");
+        // حدّث الكاش أيضاً
+        const item = fullData.find(r=>String(r.id)===String(id));
+        if(item) item.status = next;
+      }catch(e){
+        // ارجاع الحالة القديمة
+        selectEl.value = prev;
+        const card = selectEl.closest("article");
+        const badgeNow = card.querySelector(".badge");
+        if(badgeNow) badgeNow.outerHTML = statusBadge(prev);
+        toast("تعذر تحديث الحالة");
+      }
+    }
+
+    // ====== UTILS ======
+    function escape(s){ return String(s??"").replace(/[&<>"']/g, m=>({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#039;" }[m])); }
+    function escapeAttr(s){ return String(s??"").replace(/"/g,"&quot;"); }
+
+    // ====== Matrix Rain ======
+    (function matrix(){
+      const c = document.getElementById('matrix'), x = c.getContext('2d');
+      let W = c.width = innerWidth, H = c.height = innerHeight;
+      const font = 16, drops = Array(Math.floor(W/font)).fill(1);
+      const chars = "01<>[]{};=+-*/";
+      function draw(){
+        x.fillStyle = "rgba(0,0,0,.07)"; x.fillRect(0,0,W,H);
+        x.fillStyle = "#22d3ee"; x.font = font+"px monospace";
+        for(let i=0;i<drops.length;i++){
+          const t = chars[(Math.random()*chars.length)|0];
+          x.fillText(t, i*font, drops[i]*font);
+          if(drops[i]*font>H && Math.random()>.975) drops[i]=0;
+          drops[i]++;
+        }
+      }
+      setInterval(draw, 33);
+      addEventListener("resize", ()=>{ W=c.width=innerWidth; H=c.height=innerHeight; });
+    })();
+  </script>
+</body>
+</html>
